@@ -1,0 +1,7 @@
+torch
+transformers
+trl==1.19.0
+peft
+datasets
+accelerate
+matplotlib
