@@ -4,7 +4,7 @@ I trained **Qwen2.5-1.5B-Instruct** with **GRPO** (the reinforcement learning al
 
 **Main finding:** a small "format" reward, meant to keep answers well structured, **made the model think less**. Removing it raised test accuracy from **9.5% to 15.5–25.5%** across two training seeds (pooled p = 0.0005), and the model began visibly searching for solutions.
 
-**Trained adapter:** [Hugging Face link: add once uploaded]
+**Trained adapter:** https://huggingface.co/ManyaKh-10/qwen2.5-1.5b-countdown-grpo-lora
 
 ---
 
