@@ -2,7 +2,9 @@
 
 I trained **Qwen2.5-1.5B-Instruct** with **GRPO** (the reinforcement learning algorithm behind DeepSeek-R1) to solve the Countdown arithmetic puzzle, using only free Kaggle and Colab T4 GPUs. I also implemented the GRPO update from scratch and ran controlled ablations to find out what actually drives learning.
 
-**Main finding:** a small "format" reward, meant to keep answers well structured, **made the model think less**. Removing it raised test accuracy from **9.5% to 25.5%** (p < 0.0001), and the model began visibly searching for solutions.
+**Main finding:** a small "format" reward, meant to keep answers well structured, **made the model think less**. Removing it raised test accuracy from **9.5% to 15.5–25.5%** across two training seeds (pooled p = 0.0005), and the model began visibly searching for solutions.
+
+**Trained adapter:** [Hugging Face link: add once uploaded]
 
 ---
 
@@ -14,7 +16,8 @@ I trained **Qwen2.5-1.5B-Instruct** with **GRPO** (the reinforcement learning al
 |---|---|---|---|---|---|
 | Untrained | — | 4.5% (9/200) | 2.4–8.3% | 160 | 0% |
 | Day 2 | GRPO, format weight 0.2, 8 tries | 9.5% (19/200) | 6.2–14.4% | 65 | 0% |
-| **Ablation A** | **format weight 0** | **25.5% (51/200)** | **20.0–32.0%** | **250** | **4%** |
+| **Ablation A, seed 42** | **format weight 0** | **25.5% (51/200)** | **20.0–32.0%** | **250** | **4%** |
+| **Ablation A, seed 7** | same as above, new seed | **15.5% (31/200)** | **11.1–21.2%** | **288** | **6.5%** |
 | Ablation B | format weight 0, 16 tries | 14.5% (29/200) | 10.3–20.0% | 188 | 5% |
 
 Significance (Fisher's exact test on the counts):
@@ -22,8 +25,11 @@ Significance (Fisher's exact test on the counts):
 | Comparison | p-value | Verdict |
 |---|---|---|
 | Untrained → Day 2 | 0.076 | Suggestive, not conclusive |
-| Day 2 → Ablation A | < 0.0001 | Real improvement |
-| Ablation A → Ablation B | 0.008 | Real drop |
+| Day 2 → Ablation A (both seeds pooled, 82/400) | 0.0005 | Real improvement |
+| Day 2 → Ablation A, seed 42 | < 0.0001 | Real improvement |
+| Day 2 → Ablation A, seed 7 | 0.096 | Same direction, not significant alone |
+| Ablation A seed 42 → seed 7 | 0.018 | **Large run-to-run variation** |
+| Ablation A seed 7 → Ablation B | 0.89 | No real difference |
 
 ---
 
@@ -81,7 +87,7 @@ With format weight 0.2, format went from 36% to **100%**, but answers shrank fro
 Groups where every answer scored the same (no learning signal) rose from **2.5% to 65%** once every answer had perfect tags. Two-thirds of late training taught nothing, and accuracy plateaued at 9.5%.
 
 ### 4. Removing the format reward made the model search
-With format weight 0 (**Ablation A**), accuracy rose to **25.5%**, and answers grew to **250 tokens** with real search behaviour:
+With format weight 0 (**Ablation A**), accuracy rose to **25.5%** (seed 42) and **15.5%** (seed 7), both above Day 2's 9.5%. On both seeds answers grew longer (250 and 288 tokens) and showed real search behaviour:
 
 ```
 [3, 7, 16] -> 55
@@ -95,8 +101,11 @@ Therefore, the final equation is:
 
 The trade-off: format collapsed to 0%. The model closes `</think>` immediately and reasons outside the tags. And the arithmetic is still unreliable (`5 * 4 / 6 = 4`).
 
-### 5. More tries per problem: more signal, lower accuracy
-**Ablation B** used 16 tries per problem at the same compute (2 problems × 16 per step). The no-signal fraction fell from 65% to **20%** and training reward rose, but test accuracy **fell to 14.5%**. Likely causes: half as many distinct problems seen (300 vs 600), and very large pushes on rare lucky successes (one correct answer in 16 gets an advantage of about +3.75).
+### 5. More tries per problem: more signal, but no clear accuracy gain
+**Ablation B** used 16 tries per problem at the same compute (2 problems × 16 per step). The no-signal fraction fell from 65% to **20%** and training reward rose (5% → 12%). Test accuracy was 14.5%: lower than Ablation A's seed-42 run, but almost identical to its seed-7 run (15.5%, p = 0.89). So the apparent drop is most likely **run-to-run variation**, not an effect of 16 tries.
+
+### 6. Results vary a lot between seeds
+Rerunning Ablation A with a different seed gave **15.5% instead of 25.5%** (p = 0.018), with the same data, settings and problems. Only the training randomness changed. The direction of the effect held on both seeds (above Day 2, longer answers, more self-checking), but the size did not. Any single-seed comparison in this project should be read with that in mind.
 
 ---
 
@@ -116,15 +125,19 @@ The trade-off: format collapsed to 0%. The model closes `</think>` immediately a
 |---|---|
 | ![Day 2 training curves](results/day2_training_curves.png) | ![Ablation A training curves](results/ablationA_training_curves.png) |
 
-| Ablation B (16 tries) | My own GRPO loop (Day 3) |
+| Ablation A, seed 7 | Ablation B (16 tries) |
 |---|---|
-| ![Ablation B training curves](results/ablationB_training_curves.png) | ![From-scratch GRPO curves](results/day3_from_scratch_curves.png) |
+| ![Ablation A seed 7 training curves](results/ablationA_seed7_training_curves.png) | ![Ablation B training curves](results/ablationB_training_curves.png) |
+
+| My own GRPO loop (Day 3) |
+|---|
+| ![From-scratch GRPO curves](results/day3_from_scratch_curves.png) |
 
 ---
 
 ## Limitations
 
-- **One seed per run.** A rerun of Ablation A with a different seed is in progress to measure run-to-run variation.
+- **Few seeds.** Two seeds of the best setup differed by 10 points (25.5% vs 15.5%); every other run has a single seed. Firm conclusions need 3+ seeds per setting.
 - **One task and one model size.** The findings may not transfer to other tasks or larger models.
 - **Format vs accuracy trade-off is unresolved.** The best run ignores the requested output structure.
 - **The "aha" metric is crude.** It counts phrases like "wait" and "recheck", not actual verification.
@@ -133,7 +146,7 @@ The trade-off: format collapsed to 0%. The model closes `</think>` immediately a
 
 - Reward format **only when the answer is correct**, to recover structure without crowding out reasoning
 - Drop the std normalisation (as in Dr. GRPO) or filter zero-signal groups (as in DAPO's dynamic sampling)
-- 3+ seeds per setting, and a second task such as GSM8K
+- 3+ seeds per setting (the seed-7 rerun showed why), and a second task such as GSM8K
 
 ---
 
@@ -151,7 +164,8 @@ The trade-off: format collapsed to 0%. The model closes `</think>` immediately a
 │   ├── Day2_first_GRPO_Training_run.ipynb
 │   ├── Day3_AblationA_No_Format_Kaggle.ipynb
 │   ├── Day3_GRPO_From_Scratch.ipynb
-│   └── Day4_AblationB.ipynb
+│   ├── Day4_AblationB.ipynb
+│   └── Day5_AblationA_Seed7.ipynb
 └── results/                  ← training curves and baseline screenshots
 ```
 

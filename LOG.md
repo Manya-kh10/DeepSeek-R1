@@ -292,3 +292,44 @@ hit_max_tokens        0.095    0.000       0.060       0.045
 - One seed per run, so part of the gap could be chance. Checking with a seed-7 rerun of Ablation A.
 
 **Takeaway:** more tries gave more learning signal but lower test accuracy. With fixed compute, variety of problems mattered more than depth per problem.
+
+---
+
+## Day 5: Ablation A again, with a different seed
+
+Ablation A (format weight 0) was my best run, but it was only one run. Training is random (which answers get sampled), so I reran the exact same notebook with only the seed changed: `seed=42` → `seed=7`. Same problems, same settings, 150 steps. It took about 2 hours on Kaggle.
+
+**Results (200 test problems, greedy):**
+```
+metric            untrained    Day 2  A seed 42  A seed 7
+accuracy              0.045    0.095      0.255     0.155
+format_rate           0.360    1.000      0.000     0.000
+avg_tokens          160.450   65.205    250.285   287.665
+aha_rate              0.000    0.000      0.040     0.065
+hit_max_tokens        0.095    0.000      0.060     0.115
+```
+
+**Training curves (first 10 → last 10 steps):**
+
+| | first 10 | last 10 |
+|---|---|---|
+| Correctness (sampled) | 0.069 | 0.103 |
+| Format | 0.475 | 0.378 |
+| Zero-signal groups | 0.575 | 0.475 |
+| Length | 178 | 274 tokens |
+
+**Significance (Fisher's exact test):**
+- Seed 42 vs seed 7 (51 vs 31 of 200): p = 0.018, so the two runs really differ.
+- Day 2 vs seed 7 (19 vs 31): p = 0.096
+- Day 2 vs both Ablation A seeds together (19/200 vs 82/400): p = 0.0005
+- Seed 7 vs Ablation B (31 vs 29): p = 0.89, no real difference
+
+**Conclusions:**
+- Same setup, different seed, and accuracy went from 25.5% to 15.5%. So results vary a lot from run to run, and my seed-42 number was on the lucky side.
+- But the direction held: on both seeds, removing the format reward beat Day 2 (9.5%), answers got longer (250 and 288 tokens) and self-checking went up (4% and 6.5%). So the main finding stands; only its size is uncertain.
+- This changes my Ablation B conclusion. B's 14.5% is basically the same as seed 7's 15.5%, so B's "drop" from 25.5% was probably seed luck, not the 16 tries.
+- The search behaviour is clearer this time. For `[6, 13, 8] -> 15` it tries `(13 - 6) * 8 = 56`, then `(8 + 6) * 13 = 182`, says "this also doesn't work", and lands on `(13 - 6) + 8 = 15`. For `[9, 7, 11] -> 13` it even writes "Let's verify" and checks each step.
+- Still unreliable arithmetic: `(12 - 6) * 12` claimed to equal 6, `(11 * 2) - 3` invents a 3, and `(14 * 2) - 18 + 14` uses 14 twice.
+- More answers hit the 512-token limit (11.5%), so longer thinking also means more rambling.
+
+**Takeaway:** never trust one run. The format-reward finding survived a second seed, but the exact numbers didn't, and one of my earlier conclusions (Ablation B) turned out to be noise.
